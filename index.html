@@ -124,6 +124,8 @@
   <script>
     const LB_KEY = 'bbb_local_leaderboard_v1';
     const NAME_KEY = 'bbb_player_name_v1';
+    const DIRECT_AD_URL = 'https://uplcm.com/4/12595530';
+    const AD_CLAIM_DELAY_MS = 3000;
 
     let round = 1, maxRounds = 5;
     let pCoins = 100, bCoins = 100;
@@ -131,6 +133,7 @@
     let pStreak = 0, bStreak = 0, bestStreak = 0;
     let bonusCoins = 0;
     let isRevealing = false;
+    let adInProgress = false;
     let lastSummary = '';
     let lastCode = '';
     let scoreSavedThisMatch = false;
@@ -203,10 +206,7 @@
       const ts = Number(arr[4]) || Date.now();
       return {
         id: `${name}_${wins}_${streak}_${coins}_${ts}`,
-        name,
-        wins,
-        streak,
-        coins,
+        name, wins, streak, coins,
         points: computePoints(wins, streak, coins),
         ts
       };
@@ -400,11 +400,69 @@
       }
     });
 
-    adBtn.addEventListener('click', () => {
-      bonusCoins = 50;
-      adBtn.textContent = 'Bonus Unlocked (+50 for next match)';
+    window.RewardedAdBridge = {
+      showRewarded(callbacks) {
+        let popup = null;
+        try {
+          popup = window.open(DIRECT_AD_URL, '_blank', 'noopener,noreferrer');
+        } catch (_) {
+          popup = null;
+        }
+
+        if (!popup) {
+          callbacks.onCancel('Popup blocked. Allow popups or try again.');
+          return () => {};
+        }
+
+        const timer = setTimeout(() => {
+          callbacks.onReward({ coins: 50, placement: 'post_match_bonus' });
+        }, AD_CLAIM_DELAY_MS);
+
+        return () => clearTimeout(timer);
+      }
+    };
+
+    function requestBonusAd() {
+      if (adInProgress || adBtn.disabled) return;
+      adInProgress = true;
+      const prevLabel = adBtn.textContent;
       adBtn.disabled = true;
-    });
+      adBtn.textContent = 'Verifying ad (3s)...';
+      statusMsg.textContent = 'Ad opened in new tab. Claiming in 3s...';
+
+      const cancelBridge = window.RewardedAdBridge.showRewarded({
+        onReward: (reward) => {
+          adInProgress = false;
+          bonusCoins = Number(reward?.coins) || 50;
+          adBtn.textContent = `Bonus Unlocked (+${bonusCoins} for next match)`;
+          adBtn.disabled = true;
+          statusMsg.textContent = `Reward granted: +${bonusCoins} coins.`;
+        },
+        onCancel: (reason) => {
+          adInProgress = false;
+          adBtn.disabled = false;
+          adBtn.textContent = prevLabel;
+          statusMsg.textContent = reason || 'Ad cancelled. No bonus awarded.';
+        },
+        onError: (errMsg) => {
+          adInProgress = false;
+          adBtn.disabled = false;
+          adBtn.textContent = prevLabel;
+          statusMsg.textContent = `Ad error: ${errMsg || 'try again'}.`;
+        }
+      });
+
+      setTimeout(() => {
+        if (!adInProgress) return;
+        if (typeof cancelBridge === 'function') cancelBridge();
+        adInProgress = false;
+        adBtn.disabled = false;
+        adBtn.textContent = prevLabel;
+        statusMsg.textContent = 'Ad timed out. Try again.';
+      }, 12000);
+    }
+
+    adBtn.addEventListener('click', requestBonusAd);
 
     resetBtn.addEventListener('click', () => {
       round = 1;
@@ -414,6 +472,7 @@
       pWins = 0; bWins = 0;
       pStreak = 0; bStreak = 0; bestStreak = 0;
       isRevealing = false;
+      adInProgress = false;
       scoreSavedThisMatch = false;
       lastSummary = '';
       lastCode = '';
