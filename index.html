@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blind Bid Battle</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; background: #0f172a; color: #f8fafc;
+      display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 16px;
+    }
+    .card {
+      width: 100%; max-width: 440px; background: #1e293b;
+      border: 1px solid #334155; border-radius: 16px; padding: 20px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .badge { background: #334155; padding: 4px 10px; border-radius: 999px; font-size: 13px; color: #94a3b8; }
+    .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .box { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 12px; text-align: center; }
+    .label { font-size: 12px; color: #94a3b8; }
+    .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .sub { font-size: 12px; color: #38bdf8; margin-top: 2px; }
+    .reveal-banner {
+      text-align: center; padding: 10px; border-radius: 10px; background: #0f172a;
+      border: 1px solid #334155; font-size: 14px; font-weight: 600; color: #e2e8f0;
+      margin-bottom: 12px; min-height: 40px; display: flex; align-items: center; justify-content: center;
+    }
+    .pulse { animation: pulse 0.45s ease-in-out infinite alternate; color: #facc15; }
+    @keyframes pulse { from { opacity: 0.55; } to { opacity: 1; } }
+    .controls { margin: 10px 0 14px; }
+    input[type="range"] { width: 100%; accent-color: #38bdf8; margin: 10px 0; }
+    input[type="text"] {
+      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #334155;
+      background: #0f172a; color: #f8fafc; font-size: 14px; margin-top: 6px;
+    }
+    .bid-row { display: flex; justify-content: space-between; font-size: 14px; color: #cbd5e1; }
+    button {
+      width: 100%; padding: 11px; border: none; border-radius: 10px;
+      font-size: 14px; font-weight: 600; cursor: pointer; margin-top: 8px;
+      transition: opacity 0.15s;
+    }
+    button:hover:not(:disabled) { opacity: 0.9; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-primary { background: #38bdf8; color: #0f172a; }
+    .btn-ad { background: #f59e0b; color: #0f172a; }
+    .btn-copy { background: #22c55e; color: #0f172a; }
+    .btn-reset { background: #334155; color: #f8fafc; }
+    .panel {
+      margin-top: 14px; background: #0f172a; border-radius: 10px; padding: 10px;
+      border: 1px solid #334155; font-size: 13px; color: #cbd5e1;
+    }
+    .panel-title { font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; margin-bottom: 6px; }
+    .log { max-height: 110px; overflow-y: auto; }
+    .log-item, .lb-row { padding: 5px 0; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; gap: 8px; }
+    .log-item:last-child, .lb-row:last-child { border-bottom: none; }
+    .win { color: #4ade80; font-weight: 600; }
+    .lose { color: #f87171; font-weight: 600; }
+    .draw { color: #facc15; font-weight: 600; }
+    .muted { color: #64748b; font-size: 12px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <h2 style="margin:0; font-size:20px;">Blind Bid Battle</h2>
+      <span class="badge" id="roundBadge">Round 1 / 5</span>
+    </div>
+
+    <div class="scores">
+      <div class="box">
+        <div class="label">YOU</div>
+        <div class="val" id="pCoins">100</div>
+        <div class="sub">Wins: <span id="pWins">0</span> • Streak: <span id="pStreak">0</span></div>
+      </div>
+      <div class="box">
+        <div class="label">BOT</div>
+        <div class="val" id="bCoins">100</div>
+        <div class="sub">Wins: <span id="bWins">0</span> • Streak: <span id="bStreak">0</span></div>
+      </div>
+    </div>
+
+    <div class="reveal-banner" id="revealBanner">Lock a secret bid to start Round 1</div>
+
+    <div id="playArea" class="controls">
+      <div class="bid-row">
+        <span>Your Secret Bid</span>
+        <strong id="bidDisplay">10 coins</strong>
+      </div>
+      <input type="range" id="bidRange" min="0" max="100" value="10" />
+      <button class="btn-primary" id="lockBtn">Lock Bid</button>
+    </div>
+
+    <div id="endArea" class="hidden">
+      <p id="finalMsg" style="text-align:center; font-size:18px; font-weight:700; margin:10px 0;"></p>
+      <div class="btn-row">
+        <button class="btn-copy" id="copyScoreBtn">Copy Score Line</button>
+        <button class="btn-primary" id="copyCodeBtn">Copy Friend Code</button>
+      </div>
+      <button class="btn-ad" id="adBtn">Watch Ad (+50 Bonus Coins next match)</button>
+      <button class="btn-reset" id="resetBtn">Rematch</button>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Social Leaderboard (Local + Code)</div>
+      <div id="lbList"></div>
+      <input type="text" id="importInput" placeholder="Paste friend score code (BBB1:...)" />
+      <button class="btn-reset" id="importBtn">Add Friend Score to Board</button>
+      <div class="muted" id="statusMsg" style="margin-top:6px;"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Match Log</div>
+      <div class="log" id="logBox">
+        <div class="log-item muted">5 rounds. Highest bid wins the round. Both bids are spent!</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const LB_KEY = 'bbb_local_leaderboard_v1';
+    const NAME_KEY = 'bbb_player_name_v1';
+
+    let round = 1, maxRounds = 5;
+    let pCoins = 100, bCoins = 100;
+    let pWins = 0, bWins = 0;
+    let pStreak = 0, bStreak = 0, bestStreak = 0;
+    let bonusCoins = 0;
+    let isRevealing = false;
+    let lastSummary = '';
+    let lastCode = '';
+    let scoreSavedThisMatch = false;
+
+    const pCoinsEl = document.getElementById('pCoins');
+    const bCoinsEl = document.getElementById('bCoins');
+    const pWinsEl = document.getElementById('pWins');
+    const bWinsEl = document.getElementById('bWins');
+    const pStreakEl = document.getElementById('pStreak');
+    const bStreakEl = document.getElementById('bStreak');
+    const roundBadge = document.getElementById('roundBadge');
+    const revealBanner = document.getElementById('revealBanner');
+    const bidRange = document.getElementById('bidRange');
+    const bidDisplay = document.getElementById('bidDisplay');
+    const lockBtn = document.getElementById('lockBtn');
+    const logBox = document.getElementById('logBox');
+    const playArea = document.getElementById('playArea');
+    const endArea = document.getElementById('endArea');
+    const finalMsg = document.getElementById('finalMsg');
+    const copyScoreBtn = document.getElementById('copyScoreBtn');
+    const copyCodeBtn = document.getElementById('copyCodeBtn');
+    const adBtn = document.getElementById('adBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const lbList = document.getElementById('lbList');
+    const importInput = document.getElementById('importInput');
+    const importBtn = document.getElementById('importBtn');
+    const statusMsg = document.getElementById('statusMsg');
+
+    function getPlayerName() {
+      let name = localStorage.getItem(NAME_KEY);
+      if (!name) {
+        name = 'Player-' + Math.floor(100 + Math.random() * 900);
+        localStorage.setItem(NAME_KEY, name);
+      }
+      return name;
+    }
+
+    function loadLeaderboard() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(LB_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveLeaderboard(entries) {
+      localStorage.setItem(LB_KEY, JSON.stringify(entries.slice(0, 15)));
+    }
+
+    function computePoints(wins, streak, coinsLeft) {
+      return wins * 100 + streak * 35 + Math.floor(coinsLeft / 2);
+    }
+
+    function encodeShareCode(entry) {
+      const payload = JSON.stringify([entry.name, entry.wins, entry.streak, entry.coins, entry.ts]);
+      return 'BBB1:' + btoa(unescape(encodeURIComponent(payload)));
+    }
+
+    function decodeShareCode(code) {
+      const trimmed = code.trim();
+      if (!trimmed.startsWith('BBB1:')) return null;
+      const json = decodeURIComponent(escape(atob(trimmed.slice(5))));
+      const arr = JSON.parse(json);
+      if (!Array.isArray(arr) || arr.length < 4) return null;
+      const name = String(arr[0] || 'Friend').slice(0, 16);
+      const wins = Math.max(0, Math.min(5, Number(arr[1]) || 0));
+      const streak = Math.max(0, Math.min(5, Number(arr[2]) || 0));
+      const coins = Math.max(0, Math.min(500, Number(arr[3]) || 0));
+      const ts = Number(arr[4]) || Date.now();
+      return {
+        id: `${name}_${wins}_${streak}_${coins}_${ts}`,
+        name,
+        wins,
+        streak,
+        coins,
+        points: computePoints(wins, streak, coins),
+        ts
+      };
+    }
+
+    function upsertEntry(entry) {
+      const list = loadLeaderboard();
+      const existingIdx = list.findIndex(item => item.id === entry.id);
+      if (existingIdx >= 0) {
+        if (entry.points > list[existingIdx].points) list[existingIdx] = entry;
+      } else {
+        list.push(entry);
+      }
+      list.sort((a, b) => b.points - a.points || b.streak - a.streak || b.ts - a.ts);
+      saveLeaderboard(list);
+      renderLeaderboard();
+    }
+
+    function renderLeaderboard() {
+      const list = loadLeaderboard();
+      if (!list.length) {
+        lbList.innerHTML = '<div class="muted">Finish a match to record your first local score.</div>';
+        return;
+      }
+      lbList.innerHTML = list.slice(0, 6).map((item, idx) => `
+        <div class="lb-row">
+          <span><b>#${idx + 1}</b> ${item.name} <span class="muted">(${item.wins}W • ${item.streak}S)</span></span>
+          <span class="win">${item.points} pts</span>
+        </div>
+      `).join('');
+    }
+
+    function beep(freq = 520, duration = 0.08) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.value = 0.05;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+        osc.onended = () => ctx.close();
+      } catch (_) {}
+    }
+
+    function updateUI() {
+      pCoinsEl.textContent = pCoins;
+      bCoinsEl.textContent = bCoins;
+      pWinsEl.textContent = pWins;
+      bWinsEl.textContent = bWins;
+      pStreakEl.textContent = pStreak;
+      bStreakEl.textContent = bStreak;
+      roundBadge.textContent = `Round ${Math.min(round, maxRounds)} / ${maxRounds}`;
+      bidRange.max = pCoins;
+      if (Number(bidRange.value) > pCoins) bidRange.value = pCoins;
+      bidDisplay.textContent = `${bidRange.value} coins`;
+      lockBtn.disabled = isRevealing;
+      bidRange.disabled = isRevealing;
+    }
+
+    function botChooseBid() {
+      const roundsLeft = maxRounds - round + 1;
+      if (bCoins === 0) return 0;
+      if (roundsLeft === 1) return bCoins;
+      const avg = Math.floor(bCoins / roundsLeft);
+      const bluff = Math.random();
+      if (bluff < 0.2) return 0;
+      if (bluff > 0.8) return Math.min(bCoins, avg + Math.floor(Math.random() * 18) + 5);
+      return Math.min(bCoins, Math.max(1, avg + Math.floor((Math.random() - 0.5) * 14)));
+    }
+
+    function addLog(html) {
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.innerHTML = html;
+      logBox.prepend(div);
+    }
+
+    bidRange.addEventListener('input', () => {
+      bidDisplay.textContent = `${bidRange.value} coins`;
+    });
+
+    lockBtn.addEventListener('click', () => {
+      if (isRevealing) return;
+      isRevealing = true;
+      const pBid = Number(bidRange.value);
+      const bBid = botChooseBid();
+
+      let countdown = 3;
+      revealBanner.innerHTML = `<span class="pulse">Revealing bids in ${countdown}...</span>`;
+      beep(420, 0.08);
+      updateUI();
+
+      const timer = setInterval(() => {
+        countdown--;
+        if (countdown > 0) {
+          revealBanner.innerHTML = `<span class="pulse">Revealing bids in ${countdown}...</span>`;
+          beep(420 + (3 - countdown) * 90, 0.08);
+        } else {
+          clearInterval(timer);
+          pCoins -= pBid;
+          bCoins -= bBid;
+
+          let resultHTML = '';
+          if (pBid > bBid) {
+            pWins++; pStreak++; bStreak = 0;
+            if (pStreak > bestStreak) bestStreak = pStreak;
+            beep(760, 0.12);
+            revealBanner.innerHTML = `<span class="win">You ${pBid} vs Bot ${bBid} — Round Won!</span>`;
+            resultHTML = `<span>R${round}: You <b>${pBid}</b> vs Bot <b>${bBid}</b></span><span class="win">You win</span>`;
+          } else if (bBid > pBid) {
+            bWins++; bStreak++; pStreak = 0;
+            beep(260, 0.14);
+            revealBanner.innerHTML = `<span class="lose">You ${pBid} vs Bot ${bBid} — Bot Won!</span>`;
+            resultHTML = `<span>R${round}: You <b>${pBid}</b> vs Bot <b>${bBid}</b></span><span class="lose">Bot wins</span>`;
+          } else {
+            pStreak = 0; bStreak = 0;
+            beep(500, 0.08);
+            revealBanner.innerHTML = `<span class="draw">You ${pBid} vs Bot ${bBid} — Tie!</span>`;
+            resultHTML = `<span>R${round}: You <b>${pBid}</b> vs Bot <b>${bBid}</b></span><span class="draw">Tie</span>`;
+          }
+          addLog(resultHTML);
+
+          if (round >= maxRounds) {
+            playArea.classList.add('hidden');
+            endArea.classList.remove('hidden');
+            const outcome = pWins > bWins ? 'Won' : bWins > pWins ? 'Lost' : 'Drew';
+            finalMsg.textContent =
+              pWins > bWins ? 'You Won the Match!' :
+              bWins > pWins ? 'Bot Won the Match!' : 'Match Drawn!';
+
+            const name = getPlayerName();
+            const ts = Date.now();
+            const entry = {
+              id: `${name}_${ts}`,
+              name,
+              wins: pWins,
+              streak: bestStreak,
+              coins: pCoins,
+              points: computePoints(pWins, bestStreak, pCoins),
+              ts
+            };
+            if (!scoreSavedThisMatch) {
+              upsertEntry(entry);
+              scoreSavedThisMatch = true;
+            }
+            lastCode = encodeShareCode(entry);
+            lastSummary = `Blind Bid: ${outcome} ${pWins}-${bWins} vs Bot • Streak ${bestStreak} • Code: ${lastCode}`;
+            copyScoreBtn.textContent = 'Copy Score Line';
+            copyCodeBtn.textContent = 'Copy Friend Code';
+            statusMsg.textContent = `Saved ${entry.points} pts locally.`;
+          } else {
+            round++;
+          }
+          isRevealing = false;
+          updateUI();
+        }
+      }, 1000);
+    });
+
+    async function copyText(text, btn, doneLabel) {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = doneLabel;
+      } catch (_) {
+        importInput.value = text;
+        btn.textContent = 'Put in box';
+      }
+    }
+
+    copyScoreBtn.addEventListener('click', () => copyText(lastSummary, copyScoreBtn, 'Copied!'));
+    copyCodeBtn.addEventListener('click', () => copyText(lastCode, copyCodeBtn, 'Code Copied!'));
+
+    importBtn.addEventListener('click', () => {
+      try {
+        const parsed = decodeShareCode(importInput.value);
+        if (!parsed) {
+          statusMsg.textContent = 'Invalid code. Must start with BBB1:';
+          return;
+        }
+        upsertEntry(parsed);
+        importInput.value = '';
+        statusMsg.textContent = `Added ${parsed.name} (${parsed.points} pts) to local board.`;
+      } catch (_) {
+        statusMsg.textContent = 'Could not read that score code.';
+      }
+    });
+
+    adBtn.addEventListener('click', () => {
+      bonusCoins = 50;
+      adBtn.textContent = 'Bonus Unlocked (+50 for next match)';
+      adBtn.disabled = true;
+    });
+
+    resetBtn.addEventListener('click', () => {
+      round = 1;
+      pCoins = 100 + bonusCoins;
+      bCoins = 100;
+      bonusCoins = 0;
+      pWins = 0; bWins = 0;
+      pStreak = 0; bStreak = 0; bestStreak = 0;
+      isRevealing = false;
+      scoreSavedThisMatch = false;
+      lastSummary = '';
+      lastCode = '';
+      statusMsg.textContent = '';
+      revealBanner.textContent = 'Lock a secret bid to start Round 1';
+      adBtn.textContent = 'Watch Ad (+50 Bonus Coins next match)';
+      adBtn.disabled = false;
+      playArea.classList.remove('hidden');
+      endArea.classList.add('hidden');
+      logBox.innerHTML = '<div class="log-item muted">5 rounds. Highest bid wins the round. Both bids are spent!</div>';
+      updateUI();
+    });
+
+    renderLeaderboard();
+    updateUI();
+  </script>
+</body>
+</html>
